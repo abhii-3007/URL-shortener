@@ -1,0 +1,85 @@
+
+services:
+  # ----------------------------
+  # MySQL Database
+  # ----------------------------
+  - type: pserv
+    name: urlshort-mysql
+    runtime: image
+    plan: starter
+    region: singapore
+
+    image:
+      url: docker.io/library/mysql:8.0
+
+    envVars:
+      - key: MYSQL_DATABASE
+        value: url_shortener
+
+      - key: MYSQL_USER
+        value: urlshort_user
+
+      - key: MYSQL_PASSWORD
+        sync: false
+
+      - key: MYSQL_ROOT_PASSWORD
+        generateValue: true
+
+    disk:
+      name: mysql-data
+      mountPath: /var/lib/mysql
+      sizeGB: 1
+
+  # ----------------------------
+  # Redis-compatible Cache
+  # ----------------------------
+  - type: keyvalue
+    name: urlshort-redis
+    plan: free
+    region: singapore
+    ipAllowList: []
+    maxmemoryPolicy: allkeys-lru
+
+  # ----------------------------
+  # Express.js Backend
+  # ----------------------------
+  - type: web
+    name: urlshort-backend
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+
+    rootDir: server
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+
+    healthCheckPath: /health
+
+    envVars:
+      - key: NODE_ENV
+        value: production
+
+      - key: DB_HOST
+        fromService:
+          type: pserv
+          name: urlshort-mysql
+          property: host
+
+      - key: DB_PORT
+        value: "3306"
+
+      - key: DB_USER
+        value: urlshort_user
+
+      - key: DB_PASSWORD
+        sync: false
+
+      - key: DB_NAME
+        value: url_shortener
+
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: urlshort-redis
+          property: connectionString
